@@ -1,0 +1,9 @@
+# To run the linter locally:
+#   uvx --from arbitre==3.1.0 arbitre --strict-exit --shellcheck shellcheck
+profile: default
+
+# Keep this equal to the required status checks of the `main` ruleset. Lint then fails when a
+# renamed job would leave a required check pending forever.
+required-checks:
+  - name: required checks passed
+    branches: [main]
