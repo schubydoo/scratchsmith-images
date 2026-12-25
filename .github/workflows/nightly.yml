@@ -72,9 +72,14 @@ jobs:
   publish-docker-hub:
     # GHCR leads: this job gives Docker Hub the image and the fixed tag that GHCR has. It also runs
     # when nothing changed on GHCR, so it repairs what an earlier night left.
+    # Before a tool gets its folder in tools/, make its repository on Docker Hub by hand: public,
+    # with write access for the user of the token, and with immutable tags for
+    # ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$
     name: publish ${{ matrix.tool }} to Docker Hub
     needs: [test, publish-ghcr]
-    if: github.ref == 'refs/heads/main'
+    # A tool that failed on GHCR must not stop the others. publish.sh refuses a tool whose tested
+    # image is not on GHCR.
+    if: ${{ !cancelled() && needs.test.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: docker-hub

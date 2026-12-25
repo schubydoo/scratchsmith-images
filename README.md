@@ -29,11 +29,11 @@ uv downloads Python and starts it. The image is for `linux/amd64` only. On 2026-
 
 ## Which registry
 
-Both have the same images under the same digests and tags, each with its own signature. Take the one that you
-like, and use its name in the commands on this page.
+Docker Hub gets the image that GHCR has, with the same digest and tags and its own signature. Take the registry that
+you like, and use its name in the commands on this page.
 
-- **GHCR** gets an image first. If the step for Docker Hub fails, Docker Hub keeps its last image until a later
-  nightly run repairs that.
+- **GHCR** gets each image first. After a failed night, the tags of the two can differ until a later run repairs them,
+  and Docker Hub can miss a tag such as `0.14.0-r2` for good.
 - **Docker Hub** limits how much you can pull, above all with no login. There, the registry itself refuses to move a
   tag such as `0.14.0-r2`. On GHCR, only our workflow keeps that promise.
 

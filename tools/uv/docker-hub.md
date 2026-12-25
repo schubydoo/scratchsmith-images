@@ -21,7 +21,7 @@ not work without a shell.
 
 - `X.Y.Z-rN`, such as `0.14.0-r2`: one build. It never moves.
 - `X.Y.Z`: this version of uv. It moves when Debian's libraries or the packing change.
-- `X.Y`: the newest version of that line.
+- `0.14`: the newest `0.14` version. From uv 1.0 on, this tag is the major version, such as `1`.
 - `latest`: the newest version that we publish.
 
 Only the newest version gets rebuilt. The same images are on GHCR as `ghcr.io/schubydoo/scratchsmith-images/uv`.

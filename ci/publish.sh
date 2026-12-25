@@ -119,6 +119,8 @@ if [ -z "$image" ]; then
     echo "::error::$image is not the tested image"
     exit 1
   }
+  # If a new scratchsmith writes another manifest for the same contents, GHCR stays "unchanged" with
+  # the old digest. A repair that has to push then fails here until the contents change.
   [ -z "$leader" ] || [ "$digest" = "$want" ] || {
     echo "::error::$image has not the digest of $leader, $want"
     exit 1
