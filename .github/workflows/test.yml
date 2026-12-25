@@ -53,7 +53,7 @@ jobs:
         run: ci/setup.sh
       - name: Make the Debian root
         run: ci/root.sh "tools/$TOOL/packages.txt" root
-      - name: Verify the attestation of the upstream file
+      - name: Verify the attestation and the licence files of the upstream version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,6 +69,19 @@ jobs:
           gh release download "${source#*@}" --repo "${source%@*}" --pattern "$asset"
           gh attestation verify "$asset" --repo "${source%@*}"
           echo "$sha256  $asset" | sha256sum -c --strict -
+          # The image must carry the licences of this version. They have the same names upstream.
+          licences=$(python3 -I -c 'import sys, tomllib
+          for entry in tomllib.load(open(sys.argv[1], "rb"))["add-file"]:
+              file, _, target = entry.partition(":")
+              if target.startswith("/usr/share/licenses/"): print(file)' \
+            "$GITHUB_WORKSPACE/tools/$TOOL/scratchsmith.toml")
+          [ -n "$licences" ] || { echo "::error::the image has no licence file"; exit 1; }
+          while read -r file; do
+            gh api "repos/${source%@*}/contents/${file##*/}?ref=${source#*@}" \
+              -H 'Accept: application/vnd.github.raw' > licence
+            cmp licence "$GITHUB_WORKSPACE/$file"
+            echo "$file is the file of ${source#*@}"
+          done <<<"$licences"
       - name: Pack
         env:
           GITHUB_TOKEN: ${{ github.token }} # for the rate limit of the GitHub API

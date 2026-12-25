@@ -114,3 +114,61 @@ jobs:
             ci/verify.sh "$IMAGE:$tag"
             "tools/$TOOL/test.sh" "$IMAGE:$tag"
           done
+
+  report:
+    # One issue while the nightly run fails. A later failure updates it without a comment, so that a
+    # month of failures is one mail. A good run closes it.
+    name: report
+    needs: [test, publish-ghcr, check]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read # find the failed jobs and the newest run
+      issues: write
+    steps:
+      - name: Open, update or close the issue
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # publish.sh stops an older run on purpose, and the newer run reports for itself. If the
+          # list of runs cannot be read, go on and report.
+          newest=$(gh api \
+            "repos/$GH_REPO/actions/workflows/nightly.yml/runs?branch=main&per_page=100" \
+            --jq '[.workflow_runs[].run_number] | max') || newest=0
+          if [[ $newest =~ ^[0-9]+$ ]] && [ "$newest" -gt "$RUN_NUMBER" ]; then
+            echo "Run $newest is newer than this run $RUN_NUMBER, so this run changes no issue."
+            exit 0
+          fi
+          good=$(jq 'length > 0 and all(.[]; .result == "success")' <<<"$NEEDS_JSON")
+          issue=$(gh issue list --state open --label nightly-failure --json number \
+            --jq '.[0].number // empty')
+          if [ "$good" = true ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "This run is good: $RUN_URL"
+            exit 0
+          fi
+          body="$RUNNER_TEMP/issue.md"
+          {
+            echo "The last nightly run that failed is $RUN_URL. These jobs did not succeed:"
+            echo
+            gh run view "$RUN_ID" --json jobs --jq '.jobs[]
+              | select(.status == "completed" and .conclusion != "success")
+              | "- \(.name): \(.conclusion)"' || echo "- The list could not be read. See the run."
+            echo
+            echo "A tag moves only to an image that was tested and verified. The next nightly run" \
+              "tries again. It updates this issue if it fails, and closes it if it is good."
+          } > "$body"
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file "$body"
+          else
+            gh label create nightly-failure --color d73a4a --force \
+              --description "The nightly run fails"
+            gh issue create --title "The nightly run fails" --label nightly-failure \
+              --body-file "$body"
+          fi

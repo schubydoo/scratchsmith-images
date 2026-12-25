@@ -2,7 +2,7 @@
 # Check that the nightly workflow on main signed an image and its SBOM: verify.sh <image>
 set -euo pipefail
 
-# An outage must not look like a bad signature, because publish.sh then signs again.
+# A short outage must not look like a bad signature, because publish.sh then signs again.
 for pause in 20 60 120 0; do
   scratchsmith verify "$1" --sbom \
     --certificate-identity \
