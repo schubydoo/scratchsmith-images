@@ -60,8 +60,8 @@ newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?bra
   --jq '[.workflow_runs[].run_number] | max')
 [ "$newest" = "$GITHUB_RUN_NUMBER" ] || {
   echo "::error::this is run $GITHUB_RUN_NUMBER, and the newest nightly run on main is '$newest'." \
-    "An older run could bring back an older image. This holds also if the newer run failed," \
-    "because the next nightly run repairs that."
+    "An older run could bring back an older image. This holds also if the newer run failed" \
+    "or has not finished, because the next nightly run repairs that."
   exit 1
 }
 found=$(look_up "$repository:$fixed")
