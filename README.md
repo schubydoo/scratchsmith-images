@@ -4,9 +4,9 @@ Small container images of popular tools. Each night, [scratchsmith](https://gith
 packs the program that upstream publishes, together with only the Debian libraries that it needs. There
 is no shell and no package manager in them, they run as a non-root user, and they are signed.
 
-| Tool | Image | The official one |
-|---|---|---|
-| [uv](https://github.com/astral-sh/uv), made by Astral | `ghcr.io/schubydoo/scratchsmith-images/uv` | [Using uv in Docker](https://docs.astral.sh/uv/guides/integration/docker/) |
+| Tool | Image on GHCR | The same image on Docker Hub | The official one |
+|---|---|---|---|
+| [uv](https://github.com/astral-sh/uv), made by Astral | `ghcr.io/schubydoo/scratchsmith-images/uv` | [`docker.io/scratchsmith/uv`](https://hub.docker.com/r/scratchsmith/uv) | [Using uv in Docker](https://docs.astral.sh/uv/guides/integration/docker/) |
 
 **These images are not made or endorsed by the projects whose programs they hold, and they come with no
 support.** If you are not sure which image to take, take the official one.
@@ -27,11 +27,21 @@ uv downloads Python and starts it. The image is for `linux/amd64` only. On 2026-
 - **There is no shell.** So `docker exec … sh` does not work, and a package that needs a shell or a
   compiler to install does not either.
 
+## Which registry
+
+Both have the same images under the same digests and tags, each with its own signature. Take the one that you
+like, and use its name in the commands on this page.
+
+- **GHCR** gets an image first. If the step for Docker Hub fails, Docker Hub keeps its last image until a later
+  nightly run repairs that.
+- **Docker Hub** limits how much you can pull, above all with no login. There, the registry itself refuses to move a
+  tag such as `0.14.0-r2`. On GHCR, only our workflow keeps that promise.
+
 ## Tags
 
 | Tag | What it promises |
 |---|---|
-| `0.14.0-r2` | One build: the version, then the number of the nightly run. We never move it. |
+| `0.14.0-r2` | One build: the version, then the number of the nightly run that put it on GHCR. We never move it. |
 | `0.14.0` | This version of uv. It moves when Debian's libraries or the packing change. |
 | `0.14` | The newest `0.14` version. For a tool from version 1.0 on, this tag is the major version, such as `3`. |
 | `latest` | The newest version that we publish. |
@@ -70,8 +80,9 @@ A good signature shows where the image comes from. It does not show that the pro
    upstream file, and packs the program.
 2. **Test.** The image does real work with a read-only root filesystem and no capabilities. For uv: change a project's
    version with no network, then download Python and a package, and fetch a page over HTTPS.
-3. **Publish.** If the image changed, it is pushed without a version tag, signed and verified. The tags move only after that.
-4. **Check.** It pulls the tags as a user does, with no login, then verifies and tests them.
+3. **Publish.** If the image changed, it is pushed to GHCR without a version tag, signed and verified. The tags move only
+   after that. Then Docker Hub gets the same image in the same way, and the run fails if the digest is not the same.
+4. **Check.** It pulls the tags from both registries as a user does, with no login, then verifies and tests the image.
 
 If a run fails, it opens an [issue](https://github.com/schubydoo/scratchsmith-images/issues?q=label%3Anightly-failure),
 and the next good run closes it.
