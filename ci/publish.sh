@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Make a registry hold the tested image, signed: publish.sh <repository> <tool>
-# Needs <tool>.tar and root/ from the test job, a registry login, and an id-token for cosign.
-# It never starts the upstream program. The tags move last, so a failure leaves them in place.
+# Needs <tool>.tar and root/ from the test job, a registry login, an id-token for cosign, and
+# GITHUB_TOKEN with actions: read. It never starts the upstream program.
+# The tags move last, and only to a verified image. If a move fails, the tags after it stay on the
+# old image, which is signed too, and the next run repairs them.
 set -euo pipefail
 
 repository=$1 tool=$2
@@ -52,6 +54,21 @@ if [ -z "$changed" ]; then
   changed="the signature or the SBOM does not verify"
 fi
 echo "changed: $changed"
+
+echo "== check that this run may publish"
+newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=main&per_page=100" \
+  --jq '[.workflow_runs[].run_number] | max')
+[ "$newest" = "$GITHUB_RUN_NUMBER" ] || {
+  echo "::error::this is run $GITHUB_RUN_NUMBER, and the newest nightly run on main is '$newest'." \
+    "An older run could bring back an older image. This holds also if the newer run failed," \
+    "because the next nightly run repairs that."
+  exit 1
+}
+found=$(look_up "$repository:$fixed")
+[ -z "$found" ] || [ "$(contents < "$tmp/manifest")" = "$tested" ] || {
+  echo "::error::$fixed is already another image, and it never moves. Start a new run."
+  exit 1
+}
 
 echo "== pack again, and compare before anything is signed"
 pack --oci-archive "$tmp/again.tar" > /dev/null
