@@ -67,11 +67,17 @@ jobs:
           arbitre --format github --strict-exit --online=strict --online-token-env GH_TOKEN
           --shellcheck shellcheck
 
+  tools:
+    name: tools
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
   required:
     # The one check that the ruleset of `main` requires. Add each new job to `needs`.
     name: required checks passed
     if: always()
-    needs: [shell, workflows]
+    needs: [shell, workflows, tools]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

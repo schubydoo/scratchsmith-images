@@ -1,0 +1,105 @@
+name: Test
+
+# Packs each tool and runs real work in its image. CI and the nightly run both call it. The job
+# `test` starts the upstream program, so it gets no write token, no id-token and no secret.
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  list:
+    name: list the tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tools: ${{ steps.list.outputs.tools }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          set -euo pipefail
+          tools=$(cd tools && printf '%s\n' */ | jq -cRn '[inputs | rtrimstr("/")]')
+          echo "tools=$tools" | tee -a "$GITHUB_OUTPUT"
+
+  test:
+    name: ${{ matrix.tool }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.list.outputs.tools) }}
+    env:
+      TOOL: ${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install scratchsmith and syft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/setup.sh
+      - name: Make the Debian root
+        run: ci/root.sh "tools/$TOOL/packages.txt" root
+      - name: Verify the attestation of the upstream file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          config() {
+            python3 -I -c 'import sys, tomllib
+          print(tomllib.load(open(sys.argv[1], "rb"))["fetch"][sys.argv[2]])' \
+              "tools/$TOOL/scratchsmith.toml" "$1"
+          }
+          source=$(config source) asset=$(config asset) sha256=$(config sha256)
+          mkdir "$RUNNER_TEMP/upstream"
+          cd "$RUNNER_TEMP/upstream"
+          gh release download "${source#*@}" --repo "${source%@*}" --pattern "$asset"
+          gh attestation verify "$asset" --repo "${source%@*}"
+          echo "$sha256  $asset" | sha256sum -c --strict -
+      - name: Pack
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # for the rate limit of the GitHub API
+        run: |
+          set -euo pipefail
+          pack() {
+            scratchsmith pack --config "tools/$TOOL/scratchsmith.toml" --sysroot root \
+              --format json --oci-archive "$1"
+          }
+          pack "$TOOL.tar" > "$TOOL.json"
+          jq -r '"### \(.source.spec)", "",
+            "\(.size.total_after / 1e6 * 10 | round / 10) MB unpacked, with these Debian packages:", "",
+            (.packages[] | "- \(.name) \(.version)")' "$TOOL.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '.warnings == []' "$TOOL.json" > /dev/null || {
+            echo "::error::the pack report has a warning"
+            jq .warnings "$TOOL.json"
+            exit 1
+          }
+          pack "$RUNNER_TEMP/again.tar" > /dev/null
+          cmp "$TOOL.tar" "$RUNNER_TEMP/again.tar"
+      # Before the program runs, so that it cannot change what a later job publishes.
+      - name: Keep the root, the archive and the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.tool }}
+          path: |
+            root.tar
+            ${{ matrix.tool }}.tar
+            ${{ matrix.tool }}.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Run the image
+        run: |
+          set -euo pipefail
+          loaded=$(docker load -i "$TOOL.tar")
+          echo "$loaded"
+          image=$(sed -nE 's/^Loaded image( ID)?: //p' <<<"$loaded")
+          "tools/$TOOL/test.sh" "$image" "$TOOL.json"

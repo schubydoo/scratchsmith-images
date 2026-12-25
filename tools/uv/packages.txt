@@ -1,0 +1,3 @@
+# Debian packages for the root, besides ca-certificates, one per line.
+libc6
+libgcc-s1
