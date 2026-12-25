@@ -4,6 +4,10 @@ name: Test
 # `test` starts the upstream program, so it gets no write token, no id-token and no secret.
 on:
   workflow_call:
+    outputs:
+      tools:
+        description: The names of the tools, as a JSON list
+        value: ${{ jobs.list.outputs.tools }}
 
 permissions: {}
 

@@ -17,3 +17,100 @@ jobs:
     uses: ./.github/workflows/test.yml
     permissions:
       contents: read
+
+  publish-ghcr:
+    name: publish ${{ matrix.tool }} to GHCR
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: publish
+    permissions:
+      actions: read # find the newest run
+      contents: read
+      packages: write # push the image, its signature and its tags
+      id-token: write # sign with the identity of this workflow
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.test.outputs.tools) }}
+    env:
+      TOOL: ${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install scratchsmith and syft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/setup.sh
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - name: Get the root and the archive of the test job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.tool }}
+          path: ${{ runner.temp }}/test
+      # Not into the checkout, where a file of the artifact could replace a script.
+      - name: Take the root and the archive
+        run: |
+          set -euo pipefail
+          mv "$RUNNER_TEMP/test/$TOOL.tar" .
+          mkdir root
+          tar -xf "$RUNNER_TEMP/test/root.tar" -C root --no-same-owner
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # to read the runs, and for the API's rate limit
+        run: ci/publish.sh "ghcr.io/schubydoo/scratchsmith-images/$TOOL" "$TOOL"
+
+  check:
+    # What a user gets: no login, each tag that moves. It also runs after a failed job, because the
+    # tags must still work then.
+    name: check ${{ matrix.tool }} from ${{ matrix.registry }}
+    needs: [test, publish-ghcr]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.test.outputs.tools) }}
+        registry: [ghcr.io/schubydoo/scratchsmith-images]
+    env:
+      IMAGE: ${{ matrix.registry }}/${{ matrix.tool }}
+      TOOL: ${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install scratchsmith and syft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/setup.sh
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - name: Pull, verify and run each tag
+        run: |
+          set -euo pipefail
+          tags=$(ci/tags.sh "$TOOL")
+          first=""
+          for tag in $tags; do
+            echo "=== $IMAGE:$tag"
+            digest=$(docker buildx imagetools inspect --raw "$IMAGE:$tag" | sha256sum | cut -d' ' -f1)
+            [ "$digest" = "${first:=$digest}" ] || {
+              echo "::error::$tag is sha256:$digest, but the version tag is sha256:$first"
+              exit 1
+            }
+            docker pull "$IMAGE:$tag"
+            ci/verify.sh "$IMAGE:$tag"
+            "tools/$TOOL/test.sh" "$IMAGE:$tag"
+          done
