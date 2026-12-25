@@ -26,8 +26,6 @@ jobs:
           set -euo pipefail
           shellcheck --version
           git ls-files -z '*.sh' | xargs -0 -r -t shellcheck
-      - name: Temporary probe for the workflow lint
-        run: echo $GITHUB_REF
 
   workflows:
     name: workflow lint
