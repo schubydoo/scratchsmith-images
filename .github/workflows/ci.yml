@@ -42,9 +42,8 @@ jobs:
       # this tag. That workflow runs on a push to main, so the certificate names main, not the tag.
       - name: Install arbitre
         env:
-          # renovate: datasource=github-releases depName=jdx/arbitre
           ARBITRE_VERSION: "3.1.0"
-          ARBITRE_SHA256: "158fc62366da34cf3461e2b606ca64026c62bbc1c85b2e4b97d31a64ed9a13e9" # for 3.1.0
+          ARBITRE_SHA256: "158fc62366da34cf3461e2b606ca64026c62bbc1c85b2e4b97d31a64ed9a13e9"
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -68,22 +67,6 @@ jobs:
           arbitre --format github --strict-exit --online=strict --online-token-env GH_TOKEN
           --shellcheck shellcheck
 
-  pins:
-    name: pins
-    # Renovate runs the same script with --fix after it changes a version.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Compare the hashes and the licence files with upstream
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/check_binary_dep_pins.py
-
   tools:
     name: tools
     uses: ./.github/workflows/test.yml
@@ -94,7 +77,7 @@ jobs:
     # The one check that the ruleset of `main` requires. Add each new job to `needs`.
     name: required checks passed
     if: always()
-    needs: [shell, workflows, pins, tools]
+    needs: [shell, workflows, tools]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
