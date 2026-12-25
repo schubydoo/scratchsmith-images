@@ -1,0 +1,30 @@
+# Paths start at the root of the repository, where scratchsmith runs.
+nss = ["files", "dns"]
+ca-certs = true
+tmp = true
+include = ["libutil.so.1"] # the Python that uv downloads needs it
+env = ["HOME=/tmp"]
+workdir = "/tmp"
+packages = ["report", "sbom"]
+sbom = true
+sbom-file = "uv.cdx.json"
+max-size = "50MB"
+label = [
+  "org.opencontainers.image.source=https://github.com/schubydoo/scratchsmith-images",
+  "org.opencontainers.image.licenses=Apache-2.0 OR MIT",
+  "org.opencontainers.image.description=Unofficial uv image, packed with scratchsmith",
+]
+add-file = [
+  "tools/uv/LICENSE-MIT:/usr/share/licenses/uv/LICENSE-MIT",
+  "tools/uv/LICENSE-APACHE:/usr/share/licenses/uv/LICENSE-APACHE",
+  "root/usr/share/doc/libc6/copyright:/usr/share/doc/libc6/copyright",
+  "root/usr/share/doc/libgcc-s1/copyright:/usr/share/doc/libgcc-s1/copyright",
+  "root/usr/share/doc/ca-certificates/copyright:/usr/share/doc/ca-certificates/copyright",
+]
+
+[fetch]
+ecosystem = "github"
+source = "astral-sh/uv@0.14.0"
+asset = "uv-x86_64-unknown-linux-gnu.tar.gz"
+asset-member = "uv-x86_64-unknown-linux-gnu/uv"
+sha256 = "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
