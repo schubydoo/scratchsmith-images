@@ -2,8 +2,8 @@
 # Install the pinned scratchsmith and syft on a GitHub runner. Needs GH_TOKEN for the attestation.
 set -euo pipefail
 
-SCRATCHSMITH_VERSION="2.7.4"
-SCRATCHSMITH_SHA256="7ac85e3e3cadf0764dded13112be4dedd67eb2902d41b8fc76fe476d527cbaa5"
+SCRATCHSMITH_VERSION="2.7.5"
+SCRATCHSMITH_SHA256="9805a100a7a4eaf2ce0559f7acc0d91e54ba832bb0ad56edb9cb4034baa05206"
 SYFT_VERSION="1.58.0"
 SYFT_SHA256="8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
 
