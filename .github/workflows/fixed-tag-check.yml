@@ -1,0 +1,57 @@
+name: Fixed tag check
+
+# Started by hand: does Docker Hub refuse to move a fixed tag, such as 0.14.0-r2? It tries to put an index
+# around the same image behind the tag. If the rule is missing, the tag still starts the same program,
+# and the last step puts the old digest back.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nightly # not while a nightly run moves tags
+  cancel-in-progress: false
+
+jobs:
+  uv:
+    name: a fixed tag of uv stays
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: docker-hub
+    permissions: {}
+    env:
+      IMAGE: docker.io/scratchsmith/uv
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Try to move the newest fixed tag
+        run: |
+          set -euo pipefail
+          digest() { docker buildx imagetools inspect --raw "$1" | sha256sum | cut -d' ' -f1; }
+          put() { docker buildx imagetools create "$@"; }
+          tag=$(curl -fsS --max-time 60 "https://hub.docker.com/v2/repositories/${IMAGE#docker.io/}/tags?page_size=100" |
+            jq -r '.results[].name' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$' | sort -V | tail -1)
+          old=$(digest "$IMAGE:$tag")
+          latest=$(digest "$IMAGE:latest")
+          echo "$tag is sha256:$old"
+
+          echo "== control: the login can write a tag. latest gets the digest that it has."
+          put --prefer-index=false --tag "$IMAGE:latest" "$IMAGE@sha256:$latest"
+          [ "$(digest "$IMAGE:latest")" = "$latest" ]
+
+          echo "== the trial: an index around the image has another digest"
+          status=0
+          put --prefer-index=true --tag "$IMAGE:$tag" "$IMAGE@sha256:$old" > "$RUNNER_TEMP/out" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/out"
+          new=$(digest "$IMAGE:$tag")
+          if [ "$new" != "$old" ]; then
+            put --prefer-index=false --tag "$IMAGE:$tag" "$IMAGE@sha256:$old"
+            echo "::error::$tag moved to sha256:$new. It is now sha256:$(digest "$IMAGE:$tag") again." \
+              "Check the rule for immutable tags on Docker Hub."
+            exit 1
+          fi
+          [ "$status" -ne 0 ] || { echo "::error::the push passed, but $tag did not move"; exit 1; }
+          echo "Docker Hub refused to move $tag" | tee -a "$GITHUB_STEP_SUMMARY"
